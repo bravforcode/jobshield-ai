@@ -1,66 +1,71 @@
 # JobShield AI
 
-Career mobility recommender for the Thai labour market. Pick a starting job → see top 5 ranked next moves with wage gap + skill bridges.
+A career move recommender for the Thai job market. You pick the job you have now, and it ranks the five best next jobs for you, showing the wage gap for each one and the skills you would need to learn to get there.
 
-**Live:** https://jobsume.vercel.app · **Spec:** `src/DIRECTION.md` · **Pipeline:** `py/`
+**Live demo:** [jobsume.vercel.app](https://jobsume.vercel.app)
 
-> **Status:** portfolio project. The recommender runs on a hand-authored mock dataset (18 occupations, 46 skills, 119 edges), not real Thai labour-market data; see `/mechanism` for what that does and does not support. CI runs the Python suite (pytest, ruff) and the Next.js typecheck, lint, build and API smoke test.
+> **About the data:** this is a portfolio project. The recommender runs on a mock dataset I wrote by hand (18 occupations, 46 skills, 119 skill links), not on real Thai labour market data. The `/mechanism` page explains what that dataset can and cannot support.
+
+## How it works
+
+The Python pipeline in `py/` builds everything the app shows:
+
+1. Builds a skill graph from job postings, weighting skill pairs with PPMI (positive pointwise mutual information).
+2. Finds the shortest skill path between two jobs with Dijkstra.
+3. Ranks candidate next jobs.
+4. Computes how central each job is in the graph, and fits an OLS wage line to spot jobs that pay above or below what their skills predict.
+
+The output is one file, `data/artifacts.json`, which the Next.js app reads at runtime.
+
+## Pages and API
+
+| Route | What it shows |
+| --- | --- |
+| `/` | Overview with a live wage radar |
+| `/recommend` | Pick a starting job and see the top five moves |
+| `/wage-radar` | Wage scatter plot with the OLS line and a table |
+| `/mechanism` | The six pipeline layers, step by step |
+| `GET /api/recommend?source=&topN=` | Ranked recommendations |
+| `GET /api/occupations`, `GET /api/occupations/[code]` | Occupations with Thai and English labels |
+| `GET /api/wage-radar` | Radar rows with wage gap ratios |
+| `GET /api/stats`, `GET /api/health` | Dataset counts and a health check |
 
 ## Stack
 
 | Layer | Tech |
-|-------|------|
-| App | Next.js 16 (App Router) + React 19 + TypeScript 5 + Bun 1.3 |
-| Styling | Tailwind CSS 4 + shadcn/ui (Radix) + motion + next-themes |
-| Charts | Recharts (OLS wage radar) |
-| Data | Python 3.12 + uv — PPMI graph → Dijkstra L1 → Rank L2 → Centrality/OLS |
-| Deploy | Vercel (webpack build, `sin1`) |
+| --- | --- |
+| App | Next.js 16 (App Router), React 19, TypeScript 5, Bun 1.3 |
+| UI | Tailwind CSS 4, shadcn/ui on Radix, Motion, next-themes, Recharts |
+| Pipeline | Python 3.12 with uv |
+| Hosting | Vercel, Singapore region |
 
-## Quickstart
+## Run it locally
 
 ```bash
-# 1. Install
 bun install
 
-# 2. Build artifacts (first time or after py/ changes)
+# Build the data file (first run, or after changing py/ or data/mock/)
 uv run --project py python -m jobshield.data.mock_data
 uv run --project py python -m jobshield.cli.build --mock --out data/artifacts.json
 
-# 3. Dev
 bun run dev        # http://localhost:3000
-bun run typecheck  # tsc --noEmit
-bun run lint       # biome check src
-bun run build      # bunx next build --webpack
 ```
 
+Checks:
+
 ```bash
-# Python checks
-uv run --directory py pytest -q   # 145 tests
+bun run typecheck
+bun run lint                     # Biome
+bun run build
+uv run --directory py pytest -q
 uv run --directory py ruff check .
 ```
 
-## Routes
-
-| Route | What |
-|-------|------|
-| `/` | Landing — hero + live wage radar + architecture + features |
-| `/recommend` | Recommender — source picker + ranked 5 + radar tab |
-| `/wage-radar` | Deep radar — scatter + OLS line + table |
-| `/mechanism` | 6-layer explainer (PPMI → centrality) |
-| `GET /api/health` | `{status:"ok"}` |
-| `GET /api/stats` | `{occupations, skills, edges, sources}` |
-| `GET /api/occupations` | 18 occupations (bilingual labels) |
-| `GET /api/occupations/[code]` | Single occupation |
-| `GET /api/recommend?source=&topN=` | Ranked recommendations |
-| `GET /api/wage-radar` | Radar rows with gap ratios |
-
-## Data
-
-`data/artifacts.json` is the build artifact (18 occ / 46 skills / 119 edges). Regenerate after editing `py/` or `data/mock/`. Hand-authored postings → mock, not real Thai LMI (see `/mechanism`).
+GitHub Actions runs the Python tests and Ruff, then the Next.js typecheck, lint, build and an API smoke test.
 
 ## Deploy
 
-Push to `main` → Vercel auto-deploy. Or `vercel --prod --yes` locally.
+Pushing to `main` deploys to Vercel. To deploy by hand, run `vercel --prod --yes`.
 
 ## License
 
